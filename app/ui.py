@@ -2,6 +2,7 @@
 import customtkinter as ctk
 import random
 
+from app.task_manager import TaskManagerView
 
 class TaskMachineApp(ctk.CTk):
 
@@ -224,7 +225,7 @@ class TaskMachineApp(ctk.CTk):
             self.build_dashboard()
 
         elif page == "Tasks":
-            self.build_placeholder("Your task list will live here.")
+            self.build_tasks()
 
         elif page == "Projects":
             self.build_placeholder("Your projects and milestones will live here.")
@@ -384,6 +385,21 @@ class TaskMachineApp(ctk.CTk):
         self.result_label.configure(
             text=f"YOUR NEXT QUEST: {result}"
         )
+
+
+    def build_tasks(self):
+
+        self.task_manager = TaskManagerView(
+            self.page_container,
+            self.colors
+        )
+
+        self.task_manager.grid(
+            row=0,
+            column=0,
+            sticky="nsew"
+        )   
+
 
     # -------------------------
     # PLACEHOLDER PAGES

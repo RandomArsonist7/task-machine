@@ -1,0 +1,360 @@
+
+import customtkinter as ctk
+from datetime import datetime
+
+from app.database import (
+    add_task,
+    get_tasks,
+    complete_task,
+    delete_task,
+)
+
+
+class TaskManagerView(ctk.CTkFrame):
+
+    def __init__(self, parent, colors):
+        super().__init__(parent, fg_color="transparent")
+
+        self.colors = colors
+        self.category_filter = "All"
+
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(3, weight=1)
+
+        self.build_header()
+        self.build_add_form()
+        self.build_filters()
+        self.build_task_list()
+
+        self.refresh_tasks()
+
+    # -------------------------
+    # HEADER
+    # -------------------------
+
+    def build_header(self):
+
+        header = ctk.CTkFrame(
+            self,
+            fg_color=self.colors["card"],
+            corner_radius=12
+        )
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 15))
+
+        header.grid_columnconfigure((0, 1), weight=1)
+
+        self.active_count = ctk.CTkLabel(
+            header,
+            text="0 ACTIVE TASKS",
+            font=("Segoe UI", 16, "bold"),
+            text_color=self.colors["accent"]
+        )
+        self.active_count.grid(
+            row=0, column=0, padx=20, pady=18, sticky="w"
+        )
+
+        self.completed_count = ctk.CTkLabel(
+            header,
+            text="0 COMPLETED",
+            font=("Segoe UI", 13),
+            text_color=self.colors["success"]
+        )
+        self.completed_count.grid(
+            row=0, column=1, padx=20, pady=18, sticky="e"
+        )
+
+    # -------------------------
+    # ADD TASK FORM
+    # -------------------------
+
+    def build_add_form(self):
+
+        form = ctk.CTkFrame(
+            self,
+            fg_color=self.colors["card"],
+            corner_radius=12
+        )
+        form.grid(row=1, column=0, sticky="ew", pady=(0, 15))
+
+        form.grid_columnconfigure(0, weight=1)
+
+        self.title_input = ctk.CTkEntry(
+            form,
+            placeholder_text="What needs to be done?",
+            height=42,
+            font=("Segoe UI", 13)
+        )
+        self.title_input.grid(
+            row=0, column=0, columnspan=3,
+            padx=15, pady=(15, 10), sticky="ew"
+        )
+        self.title_input.bind("<Return>", lambda event: self.add_new_task())
+
+        self.category_input = ctk.CTkComboBox(
+            form,
+            values=["General", "Thesis", "Research", "Personal"],
+            height=38,
+            font=("Segoe UI", 12),
+            state="normal"
+        )
+        self.category_input.set("General")
+        self.category_input.grid(
+            row=1, column=0, padx=(15, 5), pady=(0, 15), sticky="ew"
+        )
+
+        self.priority_input = ctk.CTkComboBox(
+            form,
+            values=["Critical", "Urgent", "Normal", "Low"],
+            height=38,
+            font=("Segoe UI", 12),
+            state="readonly"
+        )
+        self.priority_input.set("Normal")
+        self.priority_input.grid(
+            row=1, column=1, padx=5, pady=(0, 15), sticky="ew"
+        )
+
+        self.deadline_input = ctk.CTkEntry(
+            form,
+            placeholder_text="YYYY-MM-DD",
+            height=38,
+            width=125,
+            font=("Segoe UI", 11)
+        )
+        self.deadline_input.grid(
+            row=1, column=2, padx=5, pady=(0, 15), sticky="ew"
+        )
+
+        self.add_button = ctk.CTkButton(
+            form,
+            text="+ ADD",
+            height=38,
+            width=100,
+            fg_color=self.colors["accent"],
+            hover_color=self.colors["accent_hover"],
+            font=("Segoe UI", 12, "bold"),
+            command=self.add_new_task
+        )
+        self.add_button.grid(
+            row=1, column=3, padx=(5, 15), pady=(0, 15)
+        )
+
+    # -------------------------
+    # FILTERS
+    # -------------------------
+
+    def build_filters(self):
+
+        filters = ctk.CTkFrame(
+            self,
+            fg_color="transparent"
+        )
+        filters.grid(row=2, column=0, sticky="ew", pady=(0, 10))
+
+        ctk.CTkLabel(
+            filters,
+            text="FILTER BY CATEGORY",
+            font=("Segoe UI", 10, "bold"),
+            text_color=self.colors["muted"]
+        ).pack(side="left", padx=(5, 10))
+
+        self.filter_input = ctk.CTkComboBox(
+            filters,
+            values=["All"],
+            width=180,
+            height=32,
+            state="readonly",
+            command=self.change_filter
+        )
+        self.filter_input.set("All")
+        self.filter_input.pack(side="left")
+
+    # -------------------------
+    # TASK LIST
+    # -------------------------
+
+    def build_task_list(self):
+
+        self.task_list = ctk.CTkScrollableFrame(
+            self,
+            fg_color="transparent",
+            corner_radius=0
+        )
+        self.task_list.grid(
+            row=3, column=0, sticky="nsew"
+        )
+
+        self.task_list.grid_columnconfigure(0, weight=1)
+
+    def refresh_tasks(self):
+
+        for widget in self.task_list.winfo_children():
+            widget.destroy()
+
+        tasks = get_tasks()
+        completed = get_tasks(include_completed=True)
+
+        completed_count = sum(
+            1 for task in completed if task["is_completed"]
+        )
+
+        self.active_count.configure(
+            text=f"{len(tasks)} ACTIVE TASKS"
+        )
+        self.completed_count.configure(
+            text=f"{completed_count} COMPLETED"
+        )
+
+        categories = sorted({
+            task["category"] for task in completed
+        })
+
+        filter_values = ["All"] + categories
+        self.filter_input.configure(values=filter_values)
+
+        if self.category_filter not in filter_values:
+            self.category_filter = "All"
+            self.filter_input.set("All")
+
+        if self.category_filter != "All":
+            tasks = [
+                task for task in tasks
+                if task["category"] == self.category_filter
+            ]
+
+        if not tasks:
+            ctk.CTkLabel(
+                self.task_list,
+                text="No tasks here. Enjoy the peace. ☕",
+                font=("Segoe UI", 15),
+                text_color=self.colors["muted"]
+            ).grid(row=0, column=0, pady=40)
+
+            return
+
+        for index, task in enumerate(tasks):
+            self.create_task_card(task, index)
+
+    def create_task_card(self, task, index):
+
+        card = ctk.CTkFrame(
+            self.task_list,
+            fg_color=self.colors["card"],
+            corner_radius=10
+        )
+        card.grid(
+            row=index,
+            column=0,
+            sticky="ew",
+            pady=5
+        )
+        card.grid_columnconfigure(1, weight=1)
+
+        complete_button = ctk.CTkButton(
+            card,
+            text="✓",
+            width=32,
+            height=32,
+            fg_color="transparent",
+            hover_color=self.colors["success"],
+            text_color=self.colors["success"],
+            command=lambda task_id=task["id"]: self.finish_task(task_id)
+        )
+        complete_button.grid(
+            row=0, column=0, padx=(10, 5), pady=12
+        )
+
+        details = ctk.CTkFrame(
+            card,
+            fg_color="transparent"
+        )
+        details.grid(
+            row=0, column=1, sticky="ew", padx=5, pady=10
+        )
+
+        ctk.CTkLabel(
+            details,
+            text=task["title"],
+            font=("Segoe UI", 14, "bold"),
+            text_color=self.colors["text"],
+            anchor="w"
+        ).pack(anchor="w")
+
+        metadata = (
+            f'{task["category"]}  ·  {task["priority"]}'
+        )
+
+        if task["deadline"]:
+            metadata += f'  ·  Due: {task["deadline"]}'
+
+        ctk.CTkLabel(
+            details,
+            text=metadata,
+            font=("Segoe UI", 11),
+            text_color=self.colors["muted"],
+            anchor="w"
+        ).pack(anchor="w", pady=(3, 0))
+
+        delete_button = ctk.CTkButton(
+            card,
+            text="×",
+            width=32,
+            height=32,
+            fg_color="transparent",
+            hover_color=self.colors["danger"],
+            text_color=self.colors["danger"],
+            command=lambda task_id=task["id"]: self.remove_task(task_id)
+        )
+        delete_button.grid(
+            row=0, column=2, padx=10, pady=12
+        )
+
+    # -------------------------
+    # ACTIONS
+    # -------------------------
+
+    def add_new_task(self):
+
+        title = self.title_input.get().strip()
+        category = self.category_input.get().strip() or "General"
+        priority = self.priority_input.get()
+
+        deadline = self.deadline_input.get().strip() or None
+
+        if not title:
+            return
+
+        if deadline:
+            try:
+                datetime.strptime(deadline, "%Y-%m-%d")
+            except ValueError:
+                self.deadline_input.configure(
+                    border_color=self.colors["danger"]
+                )
+                return
+
+        self.deadline_input.configure(
+            border_color=("gray", "gray")
+        )
+
+        add_task(title, category, priority, deadline)
+
+        self.title_input.delete(0, "end")
+        self.deadline_input.delete(0, "end")
+
+        self.refresh_tasks()
+
+    def finish_task(self, task_id):
+
+        complete_task(task_id)
+        self.refresh_tasks()
+
+    def remove_task(self, task_id):
+
+        delete_task(task_id)
+        self.refresh_tasks()
+
+    def change_filter(self, value):
+
+        self.category_filter = value
+        self.refresh_tasks()
