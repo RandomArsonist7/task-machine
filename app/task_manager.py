@@ -7,6 +7,7 @@ from app.database import (
     get_tasks,
     complete_task,
     delete_task,
+    update_task,
 )
 
 
@@ -77,6 +78,8 @@ class TaskManagerView(ctk.CTkFrame):
         form.grid(row=1, column=0, sticky="ew", pady=(0, 15))
 
         form.grid_columnconfigure(0, weight=1)
+        form.grid_columnconfigure(1, weight=1)
+        form.grid_columnconfigure(2, weight=1)
 
         self.title_input = ctk.CTkEntry(
             form,
@@ -88,7 +91,10 @@ class TaskManagerView(ctk.CTkFrame):
             row=0, column=0, columnspan=3,
             padx=15, pady=(15, 10), sticky="ew"
         )
-        self.title_input.bind("<Return>", lambda event: self.add_new_task())
+        self.title_input.bind(
+            "<Return>",
+            lambda event: self.add_new_task()
+        )
 
         self.category_input = ctk.CTkComboBox(
             form,
@@ -99,7 +105,8 @@ class TaskManagerView(ctk.CTkFrame):
         )
         self.category_input.set("General")
         self.category_input.grid(
-            row=1, column=0, padx=(15, 5), pady=(0, 15), sticky="ew"
+            row=1, column=0,
+            padx=(15, 5), pady=(0, 15), sticky="ew"
         )
 
         self.priority_input = ctk.CTkComboBox(
@@ -111,7 +118,8 @@ class TaskManagerView(ctk.CTkFrame):
         )
         self.priority_input.set("Normal")
         self.priority_input.grid(
-            row=1, column=1, padx=5, pady=(0, 15), sticky="ew"
+            row=1, column=1,
+            padx=5, pady=(0, 15), sticky="ew"
         )
 
         self.deadline_input = ctk.CTkEntry(
@@ -122,7 +130,8 @@ class TaskManagerView(ctk.CTkFrame):
             font=("Segoe UI", 11)
         )
         self.deadline_input.grid(
-            row=1, column=2, padx=5, pady=(0, 15), sticky="ew"
+            row=1, column=2,
+            padx=5, pady=(0, 15), sticky="ew"
         )
 
         self.add_button = ctk.CTkButton(
@@ -136,7 +145,8 @@ class TaskManagerView(ctk.CTkFrame):
             command=self.add_new_task
         )
         self.add_button.grid(
-            row=1, column=3, padx=(5, 15), pady=(0, 15)
+            row=1, column=3,
+            padx=(5, 15), pady=(0, 15)
         )
 
     # -------------------------
@@ -149,7 +159,10 @@ class TaskManagerView(ctk.CTkFrame):
             self,
             fg_color="transparent"
         )
-        filters.grid(row=2, column=0, sticky="ew", pady=(0, 10))
+        filters.grid(
+            row=2, column=0,
+            sticky="ew", pady=(0, 10)
+        )
 
         ctk.CTkLabel(
             filters,
@@ -181,7 +194,8 @@ class TaskManagerView(ctk.CTkFrame):
             corner_radius=0
         )
         self.task_list.grid(
-            row=3, column=0, sticky="nsew"
+            row=3, column=0,
+            sticky="nsew"
         )
 
         self.task_list.grid_columnconfigure(0, weight=1)
@@ -192,24 +206,26 @@ class TaskManagerView(ctk.CTkFrame):
             widget.destroy()
 
         tasks = get_tasks()
-        completed = get_tasks(include_completed=True)
+        all_tasks = get_tasks(include_completed=True)
 
         completed_count = sum(
-            1 for task in completed if task["is_completed"]
+            1 for task in all_tasks if task["is_completed"]
         )
 
         self.active_count.configure(
             text=f"{len(tasks)} ACTIVE TASKS"
         )
+
         self.completed_count.configure(
             text=f"{completed_count} COMPLETED"
         )
 
         categories = sorted({
-            task["category"] for task in completed
+            task["category"] for task in all_tasks
         })
 
         filter_values = ["All"] + categories
+
         self.filter_input.configure(values=filter_values)
 
         if self.category_filter not in filter_values:
@@ -228,8 +244,9 @@ class TaskManagerView(ctk.CTkFrame):
                 text="No tasks here. Enjoy the peace. ☕",
                 font=("Segoe UI", 15),
                 text_color=self.colors["muted"]
-            ).grid(row=0, column=0, pady=40)
-
+            ).grid(
+                row=0, column=0, pady=40
+            )
             return
 
         for index, task in enumerate(tasks):
@@ -248,6 +265,7 @@ class TaskManagerView(ctk.CTkFrame):
             sticky="ew",
             pady=5
         )
+
         card.grid_columnconfigure(1, weight=1)
 
         complete_button = ctk.CTkButton(
@@ -261,7 +279,8 @@ class TaskManagerView(ctk.CTkFrame):
             command=lambda task_id=task["id"]: self.finish_task(task_id)
         )
         complete_button.grid(
-            row=0, column=0, padx=(10, 5), pady=12
+            row=0, column=0,
+            padx=(10, 5), pady=12
         )
 
         details = ctk.CTkFrame(
@@ -269,7 +288,8 @@ class TaskManagerView(ctk.CTkFrame):
             fg_color="transparent"
         )
         details.grid(
-            row=0, column=1, sticky="ew", padx=5, pady=10
+            row=0, column=1,
+            sticky="ew", padx=5, pady=10
         )
 
         ctk.CTkLabel(
@@ -295,6 +315,21 @@ class TaskManagerView(ctk.CTkFrame):
             anchor="w"
         ).pack(anchor="w", pady=(3, 0))
 
+        edit_button = ctk.CTkButton(
+            card,
+            text="✎",
+            width=32,
+            height=32,
+            fg_color="transparent",
+            hover_color=self.colors["accent"],
+            text_color=self.colors["accent"],
+            command=lambda t=task: self.edit_task(t)
+        )
+        edit_button.grid(
+            row=0, column=2,
+            padx=5, pady=12
+        )
+
         delete_button = ctk.CTkButton(
             card,
             text="×",
@@ -306,11 +341,12 @@ class TaskManagerView(ctk.CTkFrame):
             command=lambda task_id=task["id"]: self.remove_task(task_id)
         )
         delete_button.grid(
-            row=0, column=2, padx=10, pady=12
+            row=0, column=3,
+            padx=(5, 10), pady=12
         )
 
     # -------------------------
-    # ACTIONS
+    # ADD TASK
     # -------------------------
 
     def add_new_task(self):
@@ -318,7 +354,6 @@ class TaskManagerView(ctk.CTkFrame):
         title = self.title_input.get().strip()
         category = self.category_input.get().strip() or "General"
         priority = self.priority_input.get()
-
         deadline = self.deadline_input.get().strip() or None
 
         if not title:
@@ -344,15 +379,146 @@ class TaskManagerView(ctk.CTkFrame):
 
         self.refresh_tasks()
 
+    # -------------------------
+    # COMPLETE TASK
+    # -------------------------
+
     def finish_task(self, task_id):
 
         complete_task(task_id)
         self.refresh_tasks()
 
+    # -------------------------
+    # DELETE TASK
+    # -------------------------
+
     def remove_task(self, task_id):
 
         delete_task(task_id)
         self.refresh_tasks()
+
+    # -------------------------
+    # EDIT TASK
+    # -------------------------
+
+    def edit_task(self, task):
+
+        dialog = ctk.CTkToplevel(self)
+        dialog.title("Edit task")
+        dialog.geometry("420x390")
+        dialog.resizable(False, False)
+        dialog.configure(
+            fg_color=self.colors["background"]
+        )
+        dialog.transient(self.winfo_toplevel())
+        dialog.grab_set()
+
+        ctk.CTkLabel(
+            dialog,
+            text="EDIT TASK",
+            font=("Segoe UI", 22, "bold"),
+            text_color=self.colors["text"]
+        ).pack(padx=25, pady=(25, 20))
+
+        title_entry = ctk.CTkEntry(
+            dialog,
+            height=40,
+            placeholder_text="Task title"
+        )
+        title_entry.pack(
+            fill="x", padx=25, pady=7
+        )
+        title_entry.insert(0, task["title"])
+
+        category_entry = ctk.CTkComboBox(
+            dialog,
+            values=["General", "Thesis", "Research", "Personal"],
+            height=38,
+            state="normal"
+        )
+        category_entry.pack(
+            fill="x", padx=25, pady=7
+        )
+        category_entry.set(task["category"])
+
+        priority_entry = ctk.CTkComboBox(
+            dialog,
+            values=["Critical", "Urgent", "Normal", "Low"],
+            height=38,
+            state="readonly"
+        )
+        priority_entry.pack(
+            fill="x", padx=25, pady=7
+        )
+        priority_entry.set(task["priority"])
+
+        deadline_entry = ctk.CTkEntry(
+            dialog,
+            height=38,
+            placeholder_text="YYYY-MM-DD"
+        )
+        deadline_entry.pack(
+            fill="x", padx=25, pady=7
+        )
+        deadline_entry.insert(
+            0, task["deadline"] or ""
+        )
+
+        error_label = ctk.CTkLabel(
+            dialog,
+            text="",
+            text_color=self.colors["danger"],
+            font=("Segoe UI", 11)
+        )
+        error_label.pack(pady=3)
+
+        def save_changes():
+
+            title = title_entry.get().strip()
+            category = category_entry.get().strip() or "General"
+            priority = priority_entry.get()
+            deadline = deadline_entry.get().strip() or None
+
+            if not title:
+                error_label.configure(
+                    text="Task title cannot be empty."
+                )
+                return
+
+            if deadline:
+                try:
+                    datetime.strptime(deadline, "%Y-%m-%d")
+                except ValueError:
+                    error_label.configure(
+                        text="Use the YYYY-MM-DD date format."
+                    )
+                    return
+
+            update_task(
+                task["id"],
+                title,
+                category,
+                priority,
+                deadline
+            )
+
+            dialog.destroy()
+            self.refresh_tasks()
+
+        ctk.CTkButton(
+            dialog,
+            text="SAVE CHANGES",
+            height=42,
+            fg_color=self.colors["accent"],
+            hover_color=self.colors["accent_hover"],
+            command=save_changes
+        ).pack(
+            fill="x", padx=25, pady=(10, 20)
+        )
+
+    # -------------------------
+    # CATEGORY FILTER
+    # -------------------------
 
     def change_filter(self, value):
 
