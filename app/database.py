@@ -27,11 +27,26 @@ def initialize_database():
                 priority TEXT NOT NULL DEFAULT 'Normal',
                 deadline TEXT,
                 is_completed INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                completed_at TEXT
             )
         """)
 
         connection.commit()
+
+def migrate_database():
+    with get_connection() as connection:
+        columns = [
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(tasks)"
+            ).fetchall()
+        ]
+
+        if "completed_at" not in columns:
+            connection.execute(
+                "ALTER TABLE tasks ADD COLUMN completed_at TEXT"
+            )
 
 
 def add_task(title, category="General", priority="Normal", deadline=None):
@@ -68,7 +83,37 @@ def get_tasks(include_completed=False):
 def complete_task(task_id):
     with get_connection() as connection:
         connection.execute(
-            "UPDATE tasks SET is_completed = 1 WHERE id = ?",
+            """
+            UPDATE tasks
+            SET is_completed = 1,
+                completed_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """,
+            (task_id,)
+        )
+
+def get_completed_tasks():
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT * FROM tasks
+            WHERE is_completed = 1
+            ORDER BY completed_at DESC
+            """
+        ).fetchall()
+
+        return [dict(row) for row in rows]
+
+
+def restore_task(task_id):
+    with get_connection() as connection:
+        connection.execute(
+            """
+            UPDATE tasks
+            SET is_completed = 0,
+                completed_at = NULL
+            WHERE id = ?
+            """,
             (task_id,)
         )
 

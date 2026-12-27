@@ -8,6 +8,8 @@ from app.database import (
     complete_task,
     delete_task,
     update_task,
+    get_completed_tasks,
+    restore_task,
 )
 
 
@@ -18,6 +20,7 @@ class TaskManagerView(ctk.CTkFrame):
 
         self.colors = colors
         self.category_filter = "All"
+        self.current_view = "active"
 
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(3, weight=1)
@@ -63,6 +66,33 @@ class TaskManagerView(ctk.CTkFrame):
         self.completed_count.grid(
             row=0, column=1, padx=20, pady=18, sticky="e"
         )
+
+        self.view_buttons = ctk.CTkFrame(
+            header,
+            fg_color="transparent"
+        )
+        self.view_buttons.grid(
+            row=1, column=0, columnspan=2,
+            padx=15, pady=(0, 12), sticky="ew"
+        )
+
+        self.active_view_button = ctk.CTkButton(
+            self.view_buttons,
+            text="ACTIVE TASKS",
+            command=lambda: self.switch_view("active"),
+            fg_color=self.colors["accent"],
+            hover_color=self.colors["accent_hover"]
+        )
+        self.active_view_button.pack(side="left", padx=5)
+
+        self.history_view_button = ctk.CTkButton(
+            self.view_buttons,
+            text="COMPLETED HISTORY",
+            command=lambda: self.switch_view("completed"),
+            fg_color=self.colors["card_hover"],
+            hover_color=self.colors["accent_hover"]
+        )
+        self.history_view_button.pack(side="left", padx=5)
 
     # -------------------------
     # ADD TASK FORM
@@ -200,57 +230,66 @@ class TaskManagerView(ctk.CTkFrame):
 
         self.task_list.grid_columnconfigure(0, weight=1)
 
+    
     def refresh_tasks(self):
 
         for widget in self.task_list.winfo_children():
             widget.destroy()
 
-        tasks = get_tasks()
+        # Get tasks depending on selected view
+        if self.current_view == "active":
+            tasks = get_tasks()
+        else:
+            tasks = get_completed_tasks()
+
         all_tasks = get_tasks(include_completed=True)
 
+        # Update counters
         completed_count = sum(
             1 for task in all_tasks if task["is_completed"]
         )
 
         self.active_count.configure(
-            text=f"{len(tasks)} ACTIVE TASKS"
+            text=f"{len(get_tasks())} ACTIVE TASKS"
         )
 
         self.completed_count.configure(
             text=f"{completed_count} COMPLETED"
         )
 
+        # Update category filters
         categories = sorted({
             task["category"] for task in all_tasks
         })
 
         filter_values = ["All"] + categories
-
         self.filter_input.configure(values=filter_values)
 
         if self.category_filter not in filter_values:
             self.category_filter = "All"
             self.filter_input.set("All")
 
+        # Apply category filter
         if self.category_filter != "All":
             tasks = [
                 task for task in tasks
                 if task["category"] == self.category_filter
             ]
 
+        # Empty state
         if not tasks:
             ctk.CTkLabel(
                 self.task_list,
                 text="No tasks here. Enjoy the peace. ☕",
                 font=("Segoe UI", 15),
                 text_color=self.colors["muted"]
-            ).grid(
-                row=0, column=0, pady=40
-            )
+            ).grid(row=0, column=0, pady=40)
+
             return
 
         for index, task in enumerate(tasks):
             self.create_task_card(task, index)
+
 
     def create_task_card(self, task, index):
 
@@ -268,20 +307,20 @@ class TaskManagerView(ctk.CTkFrame):
 
         card.grid_columnconfigure(1, weight=1)
 
-        complete_button = ctk.CTkButton(
-            card,
-            text="✓",
-            width=32,
-            height=32,
-            fg_color="transparent",
-            hover_color=self.colors["success"],
-            text_color=self.colors["success"],
-            command=lambda task_id=task["id"]: self.finish_task(task_id)
-        )
-        complete_button.grid(
-            row=0, column=0,
-            padx=(10, 5), pady=12
-        )
+        if self.current_view == "active":
+            complete_button = ctk.CTkButton(
+                card,
+                text="✓",
+                width=32,
+                height=32,
+                fg_color="transparent",
+                hover_color=self.colors["success"],
+                text_color=self.colors["success"],
+                command=lambda task_id=task["id"]: self.finish_task(task_id)
+            )
+            complete_button.grid(
+                row=0, column=0, padx=(10, 5), pady=12
+            )
 
         details = ctk.CTkFrame(
             card,
@@ -315,20 +354,45 @@ class TaskManagerView(ctk.CTkFrame):
             anchor="w"
         ).pack(anchor="w", pady=(3, 0))
 
-        edit_button = ctk.CTkButton(
-            card,
-            text="✎",
-            width=32,
-            height=32,
-            fg_color="transparent",
-            hover_color=self.colors["accent"],
-            text_color=self.colors["accent"],
-            command=lambda t=task: self.edit_task(t)
-        )
-        edit_button.grid(
-            row=0, column=2,
-            padx=5, pady=12
-        )
+        if self.current_view == "completed":
+            completed_at = task.get("completed_at") or "Unknown date"
+
+            ctk.CTkLabel(
+                details,
+                text=f"Completed: {completed_at}",
+                font=("Segoe UI", 10),
+                text_color=self.colors["success"]
+            ).pack(anchor="w", pady=(3, 0))
+
+        if self.current_view == "active":
+            edit_button = ctk.CTkButton(
+                card,
+                text="✎",
+                width=32,
+                height=32,
+                fg_color="transparent",
+                hover_color=self.colors["accent"],
+                text_color=self.colors["accent"],
+                command=lambda t=task: self.edit_task(t)
+            )
+            edit_button.grid(
+                row=0, column=2, padx=5, pady=12
+            )
+
+        if self.current_view == "completed":
+            restore_button = ctk.CTkButton(
+                card,
+                text="↶",
+                width=32,
+                height=32,
+                fg_color="transparent",
+                hover_color=self.colors["success"],
+                text_color=self.colors["success"],
+                command=lambda task_id=task["id"]: self.restore_completed_task(task_id)
+            )
+            restore_button.grid(
+                row=0, column=2, padx=5, pady=12
+            )
 
         delete_button = ctk.CTkButton(
             card,
@@ -523,4 +587,30 @@ class TaskManagerView(ctk.CTkFrame):
     def change_filter(self, value):
 
         self.category_filter = value
+        self.refresh_tasks()
+
+    def switch_view(self, view):
+
+        self.current_view = view
+
+        if view == "active":
+            self.active_view_button.configure(
+                fg_color=self.colors["accent"]
+            )
+            self.history_view_button.configure(
+                fg_color=self.colors["card_hover"]
+            )
+        else:
+            self.active_view_button.configure(
+                fg_color=self.colors["card_hover"]
+            )
+            self.history_view_button.configure(
+                fg_color=self.colors["accent"]
+            )
+
+        self.refresh_tasks()
+
+    def restore_completed_task(self, task_id):
+
+        restore_task(task_id)
         self.refresh_tasks()
